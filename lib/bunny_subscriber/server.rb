@@ -13,13 +13,13 @@ module BunnySubscriber
     def run
       server_options = Configuration.instance.server_options
       server = ServerEngine.create(
-        nil, ::BunnySubscriber::Worker,
+        ::BunnySubscriber::ServerModule, ::BunnySubscriber::Worker,
         daemonize: server_options.daemonize,
         log: server_options.daemonize ? server_options.logger_path : '-',
         pid_path: server_options.pid_path,
         worker_type: 'process',
         workers: server_options.workers,
-        supervisor: true
+        supervisor: ENV['NOTIFY_SOCKET'].nil?
       )
       server.run
     end

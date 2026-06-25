@@ -71,4 +71,45 @@ class ServerTest < Minitest::Test
       BunnySubscriber::Configuration.instance.server_options.daemonize
     )
   end
+
+  def test_run_disables_supervisor_under_systemd
+    @server.configure_and_boot_environment(@base_config)
+    ENV['NOTIFY_SOCKET'] = '/run/systemd/notify'
+
+    captured = capture_server_engine_options do |options|
+      @server.run
+    end
+
+    assert_equal false, captured[:supervisor]
+  ensure
+    ENV.delete('NOTIFY_SOCKET')
+  end
+
+  def test_run_enables_supervisor_without_systemd
+    @server.configure_and_boot_environment(@base_config)
+    ENV.delete('NOTIFY_SOCKET')
+
+    captured = capture_server_engine_options do |options|
+      @server.run
+    end
+
+    assert_equal true, captured[:supervisor]
+  end
+
+  private
+
+  def capture_server_engine_options
+    captured = nil
+    dummy = Object.new
+    dummy.define_singleton_method(:run) { nil }
+
+    ServerEngine.stub :create, ->(_mod, _worker, options = {}) {
+      captured = options
+      dummy
+    } do
+      yield
+    end
+
+    captured
+  end
 end

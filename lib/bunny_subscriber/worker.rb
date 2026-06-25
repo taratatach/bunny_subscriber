@@ -2,7 +2,6 @@ module BunnySubscriber
   module Worker
     def initialize
       @stop_flag = ServerEngine::BlockingFlag.new
-      @watchdog_thread = nil
     end
 
     def run
@@ -16,16 +15,11 @@ module BunnySubscriber
         consumer_instance
       end
 
-      start_watchdog
-      SdNotify.ready
-
       sleep 5 until @stop_flag.set?
     end
 
     def stop
       unless @stop_flag.set?
-        SdNotify.stopping
-        stop_watchdog
         @consumer_instances.each(&:stop)
         @conn.close
       end
@@ -48,29 +42,6 @@ module BunnySubscriber
           Object.const_get(consumer_string_class)
         end
       end
-    end
-
-    private
-
-    def start_watchdog
-      return unless SdNotify.watchdog?
-
-      wd_usec = Integer(ENV['WATCHDOG_USEC'])
-      interval = [wd_usec / 2, 1_000_000].max
-
-      @watchdog_thread = Thread.new do
-        loop do
-          sleep(interval / 1_000_000.0)
-          SdNotify.watchdog
-        end
-      end
-    end
-
-    def stop_watchdog
-      return unless @watchdog_thread
-
-      @watchdog_thread.kill
-      @watchdog_thread = nil
     end
   end
 end

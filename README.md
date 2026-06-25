@@ -87,6 +87,38 @@ bundle exec bunny_subscriber --help
 
 By default, `BunnySubscriber` works with Rails. If you want to use it without Rails, or do not want to load the entire Rails environment (usefull if you want to create consumers that only enqueue jobs using other frameworks), just change the `boot_path` and load what you want in that script.
 
+## systemd integration
+
+`BunnySubscriber` notifies systemd of its state through `sd_notify(3)`: it sends
+`READY=1` once the server has started, `STOPPING=1` when shutting down, and
+`WATCHDOG=1` pings at half the configured `WatchdogSec` interval.
+
+Detection is automatic: when systemd starts the service with `Type=notify` it
+sets the `NOTIFY_SOCKET` environment variable. `BunnySubscriber` detects it and
+runs without its internal supervisor process, so the notifications come from the
+main PID systemd tracks (the default `NotifyAccess=main` is enough). Without
+`NOTIFY_SOCKET` the internal supervisor is kept, preserving ServerEngine's
+auto-restart of a crashed server process.
+
+```ini
+[Service]
+Type=notify
+WatchdogSec=30
+Restart=on-failure
+ExecStart=/usr/bin/bundle exec bunny_subscriber -e production
+```
+
+|Directive|Required|Reason|
+|---|---|---|
+|`Type=notify`|Yes|Waits for `READY=1` before considering the service started.|
+|`Restart`|Recommended|Restarts the service if the main process crashes (ServerEngine's supervisor is disabled under systemd).|
+|`WatchdogSec`|Optional|Enables the watchdog; the service is restarted if no ping is received within the interval.|
+
+Do **not** enable `daemonize: true` when running under `Type=notify`: systemd
+must follow the main PID directly. Let systemd handle backgrounding and the pid
+file instead.
+
+
 ## Contributing
 
 Bug reports and pull requests are welcome on GitHub at https://github.com/Beetrack/bunny_subscriber.
